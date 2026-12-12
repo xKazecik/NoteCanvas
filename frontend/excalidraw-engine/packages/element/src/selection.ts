@@ -1,11 +1,20 @@
 import { arrayToMap, isShallowEqual } from "@excalidraw/common";
+import { lineSegment, pointFrom } from "@excalidraw/math";
 
 import type {
   AppState,
   InteractiveCanvasAppState,
 } from "@excalidraw/excalidraw/types";
+import type { GlobalPoint } from "@excalidraw/math";
 
-import { getElementAbsoluteCoords, getElementBounds } from "./bounds";
+import {
+  doBoundsIntersect,
+  getElementAbsoluteCoords,
+  getElementBounds,
+} from "./bounds";
+import type { Bounds } from "./bounds";
+import { hitElementItself, intersectElementWithLineSegment } from "./collision";
+import { computeBoundTextPosition, getBoundTextElement } from "./textElement";
 import { isElementInViewport } from "./sizeHelpers";
 import {
   isBoundToContainer,
@@ -109,6 +118,108 @@ export const getElementsWithinSelection = (
   });
 
   return elementsInSelection;
+};
+
+/**
+ * The elements a selection box touches: any visible part of an element
+ * inside the box picks it, not only an element the box wholly contains.
+ * A box drawn inside a filled shape, an image or a text touches it too, one
+ * drawn inside a hollow shape doesn't (as with clicking there).
+ */
+export const getElementsTouchedBySelection = (
+  elements: readonly NonDeletedExcalidrawElement[],
+  selection: NonDeletedExcalidrawElement,
+  elementsMap: ElementsMap,
+) => {
+  const [selectionX1, selectionY1, selectionX2, selectionY2] =
+    getElementAbsoluteCoords(selection, elementsMap);
+
+  return elements.filter((element) => {
+    if (
+      element.locked ||
+      element.type === "selection" ||
+      isBoundToContainer(element)
+    ) {
+      return false;
+    }
+
+    // only the part of an element inside its frame is visible
+    let box: Bounds = [selectionX1, selectionY1, selectionX2, selectionY2];
+    const containingFrame = getContainingFrame(element, elementsMap);
+    if (containingFrame) {
+      const [fx1, fy1, fx2, fy2] = getElementBounds(
+        containingFrame,
+        elementsMap,
+      );
+      box = [
+        Math.max(fx1, box[0]),
+        Math.max(fy1, box[1]),
+        Math.min(fx2, box[2]),
+        Math.min(fy2, box[3]),
+      ];
+      if (box[0] > box[2] || box[1] > box[3]) {
+        return false;
+      }
+    }
+
+    const [x1, y1, x2, y2] = box;
+    const elementBounds = getElementBounds(element, elementsMap);
+    if (!doBoundsIntersect(box, elementBounds)) {
+      return false;
+    }
+    if (
+      x1 <= elementBounds[0] &&
+      y1 <= elementBounds[1] &&
+      x2 >= elementBounds[2] &&
+      y2 >= elementBounds[3]
+    ) {
+      return true;
+    }
+
+    const corners = [
+      pointFrom<GlobalPoint>(x1, y1),
+      pointFrom<GlobalPoint>(x2, y1),
+      pointFrom<GlobalPoint>(x2, y2),
+      pointFrom<GlobalPoint>(x1, y2),
+    ];
+    const edges = corners.map((corner, i) =>
+      lineSegment(corner, corners[(i + 1) % 4]),
+    );
+    const boundTextElement = getBoundTextElement(element, elementsMap);
+
+    return (
+      // the element's outline crosses the box
+      edges.some(
+        (edge) =>
+          intersectElementWithLineSegment(element, elementsMap, edge, 0, true)
+            .length > 0,
+      ) ||
+      // the box lies inside the element (neither crossing nor containing
+      // the other, it's either wholly inside or wholly outside)
+      hitElementItself({
+        point: pointFrom<GlobalPoint>((x1 + x2) / 2, (y1 + y2) / 2),
+        element,
+        threshold: 0,
+        elementsMap,
+      }) ||
+      // the box touches a container's text
+      (!!boundTextElement &&
+        doBoundsIntersect(
+          box,
+          getElementBounds(
+            {
+              ...boundTextElement,
+              ...computeBoundTextPosition(
+                element,
+                boundTextElement,
+                elementsMap,
+              ),
+            },
+            elementsMap,
+          ),
+        ))
+    );
+  });
 };
 
 export const getVisibleAndNonSelectedElements = (

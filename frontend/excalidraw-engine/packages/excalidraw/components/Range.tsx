@@ -1,6 +1,6 @@
 import React, { useEffect } from "react";
 
-import { STROKE_WIDTH_RANGE } from "@excalidraw/common";
+import { ERASER_SIZE, STROKE_WIDTH_RANGE } from "@excalidraw/common";
 
 import { t } from "../i18n";
 
@@ -118,6 +118,55 @@ export const StrokeWidthRange = ({
         className="range-input"
         aria-label={t("labels.strokeWidth")}
         data-testid="strokeWidth-range"
+      />
+      <div className="value-bubble" ref={valueRef}>
+        {value}
+      </div>
+    </div>
+  );
+};
+
+/** notecanvas: the brush eraser's size, in screen px */
+export const EraserSizeRange = ({
+  value,
+  disabled,
+  onChange,
+}: {
+  value: number;
+  disabled: boolean;
+  onChange: (value: number) => void;
+}) => {
+  const rangeRef = React.useRef<HTMLInputElement>(null);
+  const valueRef = React.useRef<HTMLDivElement>(null);
+  const { MIN: min, MAX: max } = ERASER_SIZE;
+
+  useEffect(() => {
+    if (rangeRef.current && valueRef.current) {
+      const rangeElement = rangeRef.current;
+      const fraction = (value - min) / (max - min);
+      const thumbWidth = 15;
+      valueRef.current.style.left = `${
+        fraction * (rangeElement.offsetWidth - thumbWidth) + thumbWidth / 2
+      }px`;
+      const percent = fraction * 100;
+      rangeElement.style.background = `linear-gradient(to right, var(--color-slider-track) 0%, var(--color-slider-track) ${percent}%, var(--button-bg) ${percent}%, var(--button-bg) 100%)`;
+    }
+  }, [value, min, max]);
+
+  return (
+    <div className="range-wrapper">
+      <input
+        ref={rangeRef}
+        type="range"
+        min={min}
+        max={max}
+        step={2}
+        disabled={disabled}
+        onChange={(event) => onChange(+event.target.value)}
+        value={value}
+        className="range-input"
+        aria-label={t("labels.eraserSize")}
+        data-testid="eraser-panel-size"
       />
       <div className="value-bubble" ref={valueRef}>
         {value}

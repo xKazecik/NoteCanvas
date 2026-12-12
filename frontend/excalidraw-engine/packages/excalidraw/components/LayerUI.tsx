@@ -30,6 +30,7 @@ import { calculateScrollCenter } from "../scene";
 
 import {
   SelectedShapeActions,
+  EraserOptions,
   ShapesSwitcher,
   CompactShapeActions,
 } from "./Actions";
@@ -294,11 +295,29 @@ const LayerUI = ({
     );
   };
 
+  // the eraser's mode and size, where the pen shows its style options
+  const renderEraserOptions = () => (
+    <Section
+      heading="selectedShapeActions"
+      className={clsx("selected-shape-actions zen-mode-transition", {
+        "transition-left": appState.zenModeEnabled,
+      })}
+    >
+      <Island className={CLASSES.SHAPE_ACTIONS_MENU} padding={2}>
+        <EraserOptions appState={appState} setAppState={setAppState} />
+      </Island>
+    </Section>
+  );
+
   const renderFixedSideContainer = () => {
     const shouldRenderSelectedShapeActions = showSelectedShapeActions(
       appState,
       elements,
     );
+    const shouldRenderEraserOptions =
+      appState.activeTool.type === "eraser" &&
+      !appState.viewModeEnabled &&
+      appState.openDialog?.name !== "elementLinkSelector";
 
     const shouldShowStats =
       appState.stats.open &&
@@ -320,7 +339,10 @@ const LayerUI = ({
                   isCompactStylesPanel,
               })}
             >
-              {shouldRenderSelectedShapeActions && renderSelectedShapeActions()}
+              {shouldRenderEraserOptions
+                ? renderEraserOptions()
+                : shouldRenderSelectedShapeActions &&
+                  renderSelectedShapeActions()}
             </div>
           </Stack.Col>
           {!appState.viewModeEnabled &&
