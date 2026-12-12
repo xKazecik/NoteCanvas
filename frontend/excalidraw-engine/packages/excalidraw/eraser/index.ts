@@ -44,8 +44,6 @@ import {
   isImageElement,
   isTextElement,
 } from "@excalidraw/element";
-import { hasBoundTextElement, isBoundToContainer } from "@excalidraw/element";
-import { getBoundTextElementId } from "@excalidraw/element";
 
 import type { Bounds } from "@excalidraw/element";
 
@@ -166,18 +164,20 @@ export class EraserTrail extends AnimatedTrail {
       this.eraseStrokeSegments(pathSegment);
     }
 
-    const candidateElements = this.app.visibleElements.filter(
+    const unlockedElements = this.app.visibleElements.filter(
       (el) => !el.locked,
     );
 
-    const candidateElementsMap = arrayToMap(candidateElements);
+    const candidateElementsMap = arrayToMap(unlockedElements);
+
+    // the eraser only takes pencil and marker strokes: shapes, images, files
+    // and the rest are removed by selecting and deleting them. The brush
+    // cuts strokes with eraseStrokeSegments() instead of erasing them whole.
+    const candidateElements = isBrush
+      ? []
+      : unlockedElements.filter((el) => isFreeDrawElement(el));
 
     for (const element of candidateElements) {
-      // the brush cuts pencil and marker strokes with eraseStrokeSegments()
-      // instead of erasing them whole
-      if (isBrush && isFreeDrawElement(element)) {
-        continue;
-      }
 
       // restore only if already added to the to-be-erased set
       if (restoreToErase && this.elementsToErase.has(element.id)) {
@@ -203,18 +203,6 @@ export class EraserTrail extends AnimatedTrail {
             this.groupsToErase.delete(shallowestGroupId);
           }
 
-          if (isBoundToContainer(element)) {
-            this.elementsToErase.delete(element.containerId);
-          }
-
-          if (hasBoundTextElement(element)) {
-            const boundText = getBoundTextElementId(element);
-
-            if (boundText) {
-              this.elementsToErase.delete(boundText);
-            }
-          }
-
           this.elementsToErase.delete(element.id);
         }
       } else if (!restoreToErase && !this.elementsToErase.has(element.id)) {
@@ -236,21 +224,12 @@ export class EraserTrail extends AnimatedTrail {
             );
 
             for (const elementInGroup of elementsInGroup) {
-              this.elementsToErase.add(elementInGroup.id);
+              // a stroke grouped with a shape doesn't take the shape along
+              if (isFreeDrawElement(elementInGroup) && !elementInGroup.locked) {
+                this.elementsToErase.add(elementInGroup.id);
+              }
             }
             this.groupsToErase.add(shallowestGroupId);
-          }
-
-          if (hasBoundTextElement(element)) {
-            const boundText = getBoundTextElementId(element);
-
-            if (boundText) {
-              this.elementsToErase.add(boundText);
-            }
-          }
-
-          if (isBoundToContainer(element)) {
-            this.elementsToErase.add(element.containerId);
           }
 
           this.elementsToErase.add(element.id);

@@ -1,6 +1,7 @@
 export {
   isSomeElementSelected,
   getElementsWithinSelection,
+  getElementsTouchedBySelection,
   getSelectedElements,
   getTargetElements,
 } from "@excalidraw/element";

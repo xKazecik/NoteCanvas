@@ -170,6 +170,7 @@ import {
   isBoundToContainer,
   isFrameLikeElement,
   isImageElement,
+  isFreeDrawElement,
   isEmbeddableElement,
   isInitializedImageElement,
   isLinearElement,
@@ -398,7 +399,7 @@ import { defaultLang, getLanguage, languages, setLanguage, t } from "../i18n";
 
 import {
   calculateScrollCenter,
-  getElementsWithinSelection,
+  getElementsTouchedBySelection,
   getNormalizedZoom,
   getSelectedElements,
   hasBackground,
@@ -10560,11 +10561,10 @@ class App extends React.Component<AppProps, AppState> {
             }
           }
           const elementsWithinSelection = this.state.selectionElement
-            ? getElementsWithinSelection(
+            ? getElementsTouchedBySelection(
                 elements,
                 this.state.selectionElement,
                 this.scene.getNonDeletedElementsMap(),
-                false,
               )
             : [];
 
@@ -11334,17 +11334,14 @@ class App extends React.Component<AppProps, AppState> {
               .eraseAt(pointFrom<GlobalPoint>(scenePointer.x, scenePointer.y))
               .forEach((id) => this.elementsPendingErasure.add(id));
           } else {
-            // as with the eraser trail, a filled shape or a table is only
-            // taken from its border, so a click on a pencil stroke drawn over
-            // one erases just the stroke
+            // as with the eraser trail, a click only erases pencil and
+            // marker strokes
             const hitElements = this.getElementsAtPosition(
               scenePointer.x,
               scenePointer.y,
             ).filter(
               (element) =>
-                isTextElement(element) ||
-                isImageElement(element) ||
-                isIframeLikeElement(element) ||
+                isFreeDrawElement(element) &&
                 isPointOnElementOutline(
                   pointFrom(scenePointer.x, scenePointer.y),
                   element,

@@ -207,6 +207,10 @@
   --button-bg: var(--color-surface-high);
 }
 
+.excalidraw .eraser-options fieldset.disabled {
+  opacity: 0.4;
+}
+
 .excalidraw .eraser-tool {
   display: flex;
 }

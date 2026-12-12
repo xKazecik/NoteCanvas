@@ -36,6 +36,8 @@
     "tiltCanvas": "Tilt the view",
     "resetTilt": "Reset tilt",
     "eraserBrush": "Brush",
+    "eraserMode": "Eraser mode",
+    "eraserWholeStrokes": "Whole strokes",
     "importTable": "Import table…",
     "textAlign": "Text align",
     "edges": "Edges",

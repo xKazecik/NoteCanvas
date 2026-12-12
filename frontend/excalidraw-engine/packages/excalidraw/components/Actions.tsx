@@ -87,7 +87,11 @@ import {
   DotsHorizontalIcon,
   SelectionIcon,
   pencilIcon,
+  EraserIcon,
+  EraserBrushIcon,
 } from "./icons";
+import { RadioSelection } from "./RadioSelection";
+import { EraserSizeRange } from "./Range";
 
 import { Island } from "./Island";
 
@@ -323,6 +327,54 @@ export const SelectedShapeActions = ({
     </div>
   );
 };
+
+/**
+ * notecanvas: the side panel shown while the eraser is the active tool, in
+ * place of the pen's style options
+ */
+export const EraserOptions = ({
+  appState,
+  setAppState,
+}: {
+  appState: UIAppState;
+  setAppState: React.Component<any, AppState>["setState"];
+}) => (
+  <div className="selected-shape-actions eraser-options">
+    <fieldset>
+      <legend>{t("labels.eraserMode")}</legend>
+      <div className="buttonList">
+        <RadioSelection
+          group="eraser-mode"
+          options={[
+            {
+              value: false,
+              text: t("labels.eraserWholeStrokes"),
+              icon: EraserIcon,
+              testId: "eraser-mode-whole",
+            },
+            {
+              value: true,
+              text: t("labels.eraserBrush"),
+              icon: EraserBrushIcon,
+              testId: "eraser-mode-brush",
+            },
+          ]}
+          value={appState.eraserBrush}
+          onChange={(eraserBrush) => setAppState({ eraserBrush })}
+        />
+      </div>
+    </fieldset>
+    <fieldset className={clsx({ disabled: !appState.eraserBrush })}>
+      <legend>{t("labels.eraserSize")}</legend>
+      {/* the size only applies to the brush */}
+      <EraserSizeRange
+        value={appState.eraserSize}
+        disabled={!appState.eraserBrush}
+        onChange={(eraserSize) => setAppState({ eraserSize })}
+      />
+    </fieldset>
+  </div>
+);
 
 const CombinedShapeProperties = ({
   appState,
