@@ -5,12 +5,87 @@ export const OIDC_FLOW_COOKIE_NAME = "excalidash-oidc-flow";
 export const OIDC_PROVIDER_KEY = "oidc";
 export const OIDC_FLOW_TTL_MS = 10 * 60 * 1000;
 
+/**
+ * Sign-in started by a NoteCanvas app (Windows/Android) in the system browser.
+ * The browser finishes the OIDC flow, then hands the session back to the app
+ * through a loopback redirect (RFC 8252) with a one-time code the app redeems
+ * in its own webview at /oidc/desktop/finish.
+ */
+export type OidcDesktopFlow = {
+  /** The app's loopback listener, e.g. http://127.0.0.1:49152/callback. */
+  redirect: string;
+  /** Echoed back to the app so it can tell this answer is to its request. */
+  state: string;
+  /** base64url(SHA-256(verifier)); only the app knows the verifier. */
+  challenge: string;
+};
+
 export type OidcFlowPayload = {
   state: string;
   nonce: string;
   codeVerifier: string;
   returnTo: string;
   expiresAt: number;
+  desktop?: OidcDesktopFlow;
+};
+
+/** How long the app has to redeem a desktop handoff code. */
+export const OIDC_DESKTOP_HANDOFF_TTL_MS = 2 * 60 * 1000;
+
+const DESKTOP_TOKEN_PATTERN = /^[A-Za-z0-9_-]{16,128}$/;
+const LOOPBACK_HOSTS = new Set(["127.0.0.1", "[::1]", "localhost"]);
+
+/** Only plain-HTTP loopback addresses with a port, nothing else: the code
+ * must never be sent anywhere but the app on this device. */
+export const sanitizeDesktopRedirect = (rawValue: unknown): string | null => {
+  if (typeof rawValue !== "string" || rawValue.length > 200) return null;
+  let url: URL;
+  try {
+    url = new URL(rawValue);
+  } catch {
+    return null;
+  }
+  if (url.protocol !== "http:") return null;
+  if (!LOOPBACK_HOSTS.has(url.hostname)) return null;
+  if (!url.port) return null;
+  if (url.username || url.password || url.search || url.hash) return null;
+  return url.toString();
+};
+
+export const sanitizeDesktopToken = (rawValue: unknown): string | null =>
+  typeof rawValue === "string" && DESKTOP_TOKEN_PATTERN.test(rawValue)
+    ? rawValue
+    : null;
+
+/** Reads the desktop parameters of /oidc/start: undefined when none were
+ * given (a browser sign-in), null when they were but are invalid. */
+export const readDesktopFlowParams = (query: Record<string, unknown>): OidcDesktopFlow | null | undefined => {
+  const { desktopRedirect, desktopState, desktopChallenge } = query;
+  if (
+    desktopRedirect === undefined &&
+    desktopState === undefined &&
+    desktopChallenge === undefined
+  ) {
+    return undefined;
+  }
+  const redirect = sanitizeDesktopRedirect(desktopRedirect);
+  const state = sanitizeDesktopToken(desktopState);
+  const challenge = sanitizeDesktopToken(desktopChallenge);
+  if (!redirect || !state || !challenge) return null;
+  return { redirect, state, challenge };
+};
+
+/** The app's loopback address with the given answer in its query. */
+export const buildDesktopRedirect = (
+  desktop: OidcDesktopFlow,
+  params: Record<string, string>,
+): string => {
+  const url = new URL(desktop.redirect);
+  url.searchParams.set("state", desktop.state);
+  for (const [key, value] of Object.entries(params)) {
+    url.searchParams.set(key, value);
+  }
+  return url.toString();
 };
 
 export const requestUsesHttps = (req: Request): boolean => {
@@ -172,11 +247,106 @@ export const decodeFlowPayload = (
       return null;
     }
     if (Date.now() > parsed.expiresAt) return null;
+    const desktop = parsed.desktop
+      ? readDesktopFlowParams({
+          desktopRedirect: parsed.desktop.redirect,
+          desktopState: parsed.desktop.state,
+          desktopChallenge: parsed.desktop.challenge,
+        })
+      : undefined;
+    if (desktop === null) return null;
     return {
       state: parsed.state,
       nonce: parsed.nonce,
       codeVerifier: parsed.codeVerifier,
       returnTo: sanitizeReturnTo(parsed.returnTo),
+      expiresAt: parsed.expiresAt,
+      ...(desktop ? { desktop } : {}),
+    };
+  } catch {
+    return null;
+  }
+};
+
+/** What a desktop handoff code stands for: a signed, short-lived claim that
+ * the browser signed this user in, redeemable once with the app's verifier. */
+export type OidcDesktopHandoff = {
+  kind: "desktop-handoff";
+  id: string;
+  userId: string;
+  oidcGroups: string[];
+  issuer: string;
+  returnTo: string;
+  challenge: string;
+  expiresAt: number;
+};
+
+export const encodeDesktopHandoff = (
+  handoff: Omit<OidcDesktopHandoff, "kind" | "id" | "expiresAt">,
+  secret: string,
+  now = Date.now(),
+): string => {
+  const payload: OidcDesktopHandoff = {
+    kind: "desktop-handoff",
+    id: crypto.randomBytes(16).toString("hex"),
+    expiresAt: now + OIDC_DESKTOP_HANDOFF_TTL_MS,
+    ...handoff,
+  };
+  const encodedPayload = base64UrlEncode(JSON.stringify(payload));
+  return `${encodedPayload}.${signFlowPayload(encodedPayload, secret)}`;
+};
+
+/** The handoff behind `code`, if it is genuine, unexpired and `verifier`
+ * matches its challenge. Doesn't check single use (see the finish route). */
+export const decodeDesktopHandoff = (
+  code: unknown,
+  verifier: unknown,
+  secret: string,
+  now = Date.now(),
+): OidcDesktopHandoff | null => {
+  if (typeof code !== "string" || code.length > 4096) return null;
+  if (typeof verifier !== "string" || !DESKTOP_TOKEN_PATTERN.test(verifier)) {
+    return null;
+  }
+  const [encodedPayload, providedSignature, extra] = code.split(".");
+  if (!encodedPayload || !providedSignature || extra !== undefined) return null;
+  try {
+    const expected = Buffer.from(signFlowPayload(encodedPayload, secret), "utf8");
+    const provided = Buffer.from(providedSignature, "utf8");
+    if (expected.length !== provided.length) return null;
+    if (!crypto.timingSafeEqual(expected, provided)) return null;
+    const parsed = JSON.parse(
+      base64UrlDecode(encodedPayload).toString("utf8"),
+    ) as Partial<OidcDesktopHandoff>;
+    if (
+      parsed.kind !== "desktop-handoff" ||
+      typeof parsed.id !== "string" ||
+      typeof parsed.userId !== "string" ||
+      typeof parsed.issuer !== "string" ||
+      typeof parsed.returnTo !== "string" ||
+      typeof parsed.challenge !== "string" ||
+      typeof parsed.expiresAt !== "number" ||
+      !Array.isArray(parsed.oidcGroups) ||
+      !parsed.oidcGroups.every((group) => typeof group === "string")
+    ) {
+      return null;
+    }
+    if (now > parsed.expiresAt) return null;
+    const challenge = Buffer.from(
+      base64UrlEncode(crypto.createHash("sha256").update(verifier, "utf8").digest()),
+      "utf8",
+    );
+    const expectedChallenge = Buffer.from(parsed.challenge, "utf8");
+    if (challenge.length !== expectedChallenge.length) return null;
+    if (!crypto.timingSafeEqual(challenge, expectedChallenge)) return null;
+    return {
+      kind: "desktop-handoff",
+      id: parsed.id,
+      userId: parsed.userId,
+      oidcGroups: parsed.oidcGroups,
+      issuer: parsed.issuer,
+      returnTo: sanitizeReturnTo(parsed.returnTo),
+      challenge: parsed.challenge,
       expiresAt: parsed.expiresAt,
     };
   } catch {
@@ -272,6 +442,8 @@ export const getOidcErrorMessage = (errorCode: string): string => {
       return "No account found. Ask an admin to create your account or enable OIDC auto-provisioning.";
     case "callback_failed":
       return "OIDC callback validation failed.";
+    case "desktop_handoff_failed":
+      return "The sign-in from your browser couldn't be completed in the app, or it took too long. Please try again.";
     default:
       return "OIDC sign-in failed.";
   }

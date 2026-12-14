@@ -3,7 +3,8 @@ import { PrismaClient } from "../generated/client";
 import { generators } from "openid-client";
 import { createOidcClientFactory } from "./oidcClient";
 import { registerOidcCallbackRoute } from "./oidcCallbackRoute";
-import { getOidcErrorMessage, encodeFlowPayload, OIDC_FLOW_COOKIE_NAME, OIDC_FLOW_TTL_MS, OidcFlowPayload, requestUsesHttps, sanitizeReturnTo } from "./oidcRouteHelpers";
+import { registerOidcDesktopFinishRoute } from "./oidcDesktopFinishRoute";
+import { getOidcErrorMessage, encodeFlowPayload, OIDC_FLOW_COOKIE_NAME, OIDC_FLOW_TTL_MS, OidcFlowPayload, readDesktopFlowParams, requestUsesHttps, sanitizeReturnTo } from "./oidcRouteHelpers";
 
 export type RegisterOidcRoutesDeps = {
   router: express.Router;
@@ -110,6 +111,12 @@ export const registerOidcRoutes = (deps: RegisterOidcRoutesDeps) => {
   router.get("/oidc/start", async (req: Request, res: Response) => {
     try {
       if (!(await ensureAuthEnabled(res))) return;
+      // A NoteCanvas app sends its users here in their own browser, to sign
+      // in with the browser's provider session (see OidcDesktopFlow).
+      const desktop = readDesktopFlowParams(req.query as Record<string, unknown>);
+      if (desktop === null) {
+        return res.status(400).type("text/plain").send("Invalid app sign-in request. Please try again from the app.");
+      }
       const client = await getOidcClient();
       const state = generators.state();
       const nonce = generators.nonce();
@@ -122,6 +129,7 @@ export const registerOidcRoutes = (deps: RegisterOidcRoutesDeps) => {
         codeVerifier,
         returnTo,
         expiresAt: Date.now() + OIDC_FLOW_TTL_MS,
+        ...(desktop ? { desktop } : {}),
       });
       const authorizationUrl = client.authorizationUrl({
         scope: config.oidc.scopes,
@@ -144,4 +152,5 @@ export const registerOidcRoutes = (deps: RegisterOidcRoutesDeps) => {
     getOidcClient,
     buildOidcClient,
   });
+  registerOidcDesktopFinishRoute({ ...deps, redirectToLoginWithError });
 };
