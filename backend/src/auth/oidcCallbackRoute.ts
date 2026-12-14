@@ -3,7 +3,7 @@ import { Prisma } from "../generated/client";
 import { logAuditEvent } from "../utils/audit";
 import type { RegisterOidcRoutesDeps } from "./oidcRoutes";
 import { hashTokenForStorage } from "./tokenSecurity";
-import { canUseIdTokenSigningAlg, decodeFlowPayload, normalizeClaimGroups, normalizeEmail, OIDC_FLOW_COOKIE_NAME, OIDC_PROVIDER_KEY, parseJwtAlgMismatchError, readBooleanClaim, readClaimByPath, readStringClaim } from "./oidcRouteHelpers";
+import { buildDesktopRedirect, canUseIdTokenSigningAlg, decodeFlowPayload, encodeDesktopHandoff, getOidcErrorMessage, normalizeClaimGroups, normalizeEmail, OIDC_FLOW_COOKIE_NAME, OIDC_PROVIDER_KEY, parseJwtAlgMismatchError, readBooleanClaim, readClaimByPath, readStringClaim } from "./oidcRouteHelpers";
 
 type OidcUser = {
   id: string;
@@ -70,15 +70,23 @@ export const registerOidcCallbackRoute = (deps: RegisterOidcCallbackRouteDeps) =
     if (!flow) {
       return redirectToLoginWithError(req, res, "missing_flow");
     }
+    // Errors go back to where the sign-in started: the app (which shows them
+    // on its login page) or this browser's login page.
+    const fail = (errorCode: string) => {
+      if (flow.desktop) {
+        return res.redirect(
+          buildDesktopRedirect(flow.desktop, {
+            error: errorCode,
+            message: getOidcErrorMessage(errorCode),
+          }),
+        );
+      }
+      return redirectToLoginWithError(req, res, errorCode, flow.returnTo);
+    };
     try {
       if (!(await ensureAuthEnabled(res))) return;
       if (typeof req.query.error === "string") {
-        return redirectToLoginWithError(
-          req,
-          res,
-          "provider_error",
-          flow.returnTo,
-        );
+        return fail("provider_error");
       }
       const client = await getOidcClient();
       const params = client.callbackParams(req);
@@ -148,23 +156,13 @@ export const registerOidcCallbackRoute = (deps: RegisterOidcCallbackRouteDeps) =
       const issuer = client.issuer.issuer;
       const subject = readStringClaim(claims, config.oidc.userIdClaim);
       if (!subject) {
-        return redirectToLoginWithError(
-          req,
-          res,
-          "missing_subject",
-          flow.returnTo,
-        );
+        return fail("missing_subject");
       }
       const rawEmail =
         readStringClaim(claims, config.oidc.emailClaim) ??
         readStringClaim(claims, "email");
       if (!rawEmail) {
-        return redirectToLoginWithError(
-          req,
-          res,
-          "missing_email",
-          flow.returnTo,
-        );
+        return fail("missing_email");
       }
       const normalizedEmail = normalizeEmail(rawEmail);
       const rawDisplayName = readStringClaim(
@@ -187,12 +185,7 @@ export const registerOidcCallbackRoute = (deps: RegisterOidcCallbackRouteDeps) =
         config.oidc.emailVerifiedClaim,
       );
       if (config.oidc.requireEmailVerified && emailVerified !== true) {
-        return redirectToLoginWithError(
-          req,
-          res,
-          "unverified_email",
-          flow.returnTo,
-        );
+        return fail("unverified_email");
       }
       const oidcGroups = Array.from(
         new Set(
@@ -335,12 +328,22 @@ export const registerOidcCallbackRoute = (deps: RegisterOidcCallbackRouteDeps) =
         return resolvedUser;
       });
       if (!user.isActive) {
-        return redirectToLoginWithError(
-          req,
-          res,
-          "account_inactive",
-          flow.returnTo,
+        return fail("account_inactive");
+      }
+      if (flow.desktop) {
+        // The app signs in with this code in its own webview; the session
+        // (and its audit entry) is created there, at /oidc/desktop/finish.
+        const code = encodeDesktopHandoff(
+          {
+            userId: user.id,
+            oidcGroups,
+            issuer,
+            returnTo: flow.returnTo,
+            challenge: flow.desktop.challenge,
+          },
+          config.jwtSecret,
         );
+        return res.redirect(buildDesktopRedirect(flow.desktop, { code }));
       }
       const { accessToken, refreshToken } = generateTokens(
         user.id,
@@ -360,12 +363,7 @@ export const registerOidcCallbackRoute = (deps: RegisterOidcCallbackRouteDeps) =
           });
         } catch (error) {
           if (isMissingRefreshTokenTableError(error)) {
-            return redirectToLoginWithError(
-              req,
-              res,
-              "callback_failed",
-              flow.returnTo,
-            );
+            return fail("callback_failed");
           }
           throw error;
         }
@@ -385,30 +383,15 @@ export const registerOidcCallbackRoute = (deps: RegisterOidcCallbackRouteDeps) =
         error instanceof Error &&
         /OIDC provisioning disabled/i.test(error.message)
       ) {
-        return redirectToLoginWithError(
-          req,
-          res,
-          "provisioning_disabled",
-          flow.returnTo,
-        );
+        return fail("provisioning_disabled");
       }
       if (
         error instanceof Prisma.PrismaClientKnownRequestError &&
         error.code === "P2002"
       ) {
-        return redirectToLoginWithError(
-          req,
-          res,
-          "callback_failed",
-          flow.returnTo,
-        );
+        return fail("callback_failed");
       }
       console.error("OIDC callback error:", error);
-      return redirectToLoginWithError(
-        req,
-        res,
-        "callback_failed",
-        flow.returnTo,
-      );
+      return fail("callback_failed");
     }
   });};

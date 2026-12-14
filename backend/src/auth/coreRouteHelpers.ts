@@ -114,6 +114,8 @@ export const buildAuthStatusPayload = ({
     oidcEnabled: oidc.enabled,
     oidcEnforced: oidc.enforced,
     oidcProvider: oidc.providerName,
+    // NoteCanvas apps may run SSO in the system browser (/oidc/desktop/finish).
+    oidcAppBrowserSignIn: oidc.enabled,
     oidcJitProvisioningEnabled,
     registrationEnabled: effectiveAuthEnabled
       ? getEffectiveRegistrationEnabled(authMode, systemConfig.registrationEnabled)
