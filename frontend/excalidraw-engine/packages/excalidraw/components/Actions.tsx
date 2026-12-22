@@ -237,6 +237,7 @@ export const SelectedShapeActions = ({
         <>
           {renderAction("changeFontFamily")}
           {renderAction("changeFontSize")}
+          {renderAction("changeTextFormat")}
           {(appState.activeTool.type === "text" ||
             suppportsHorizontalAlign(targetElements, elementsMap)) &&
             renderAction("changeTextAlign")}
@@ -653,6 +654,9 @@ const CombinedTextProperties = ({
               {(appState.activeTool.type === "text" ||
                 targetElements.some(isTextElement)) &&
                 renderAction("changeFontSize")}
+              {(appState.activeTool.type === "text" ||
+                targetElements.some(isTextElement)) &&
+                renderAction("changeTextFormat")}
               {(appState.activeTool.type === "text" ||
                 suppportsHorizontalAlign(targetElements, elementsMap)) &&
                 renderAction("changeTextAlign")}

@@ -95,11 +95,11 @@ describe("Test wrapText", () => {
 
     const maxWidth = 100;
     const res = wrapText(text, font, maxWidth);
-    expect(res).toBe(`\tA) one\ntab\t\t- two\ntabs\n- 8 spaces`);
+    expect(res).toBe(`\tA) one\ntab\t\t- two\ntabs\n\\- 8 spaces`);
 
     const maxWidth2 = 50;
     const res2 = wrapText(text, font, maxWidth2);
-    expect(res2).toBe(`\tA)\none\ntab\n- two\ntabs\n- 8\nspace\ns`);
+    expect(res2).toBe(`\tA)\none\ntab\n\\- two\ntabs\n\\- 8\nspace\ns`);
   });
 
   describe("When text is CJK", () => {

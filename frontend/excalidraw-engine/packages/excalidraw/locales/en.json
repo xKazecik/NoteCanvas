@@ -215,7 +215,9 @@
     "sortAscending": "Sort A → Z",
     "sortDescending": "Sort Z → A",
     "bold": "Bold",
-    "italic": "Italic"
+    "italic": "Italic",
+    "strikethrough": "Strikethrough",
+    "textFormat": "Text format"
   },
   "elementLink": {
     "title": "Link to object",
@@ -607,6 +609,7 @@
     "selection": "selection",
     "pasteAsSingleElement": "Use {{shortcut}} to paste as a single element,\nor paste into an existing text editor",
     "unableToEmbed": "Only http and https web pages can be opened in a browser.",
+    "unableToLoadGif": "This link does not lead to a GIF that can be shown",
     "unrecognizedLinkFormat": "The link you embedded does not match the expected format. Please try to paste the 'embed' string provided by the source site",
     "elementLinkCopied": "Link copied to clipboard"
   },
@@ -888,7 +891,9 @@
     "poweredBy": "Powered by GIPHY",
     "poweredByTwemoji": "Twemoji by Twitter (CC-BY 4.0)",
     "clickToInsert": "Click to add to canvas",
-    "dragToInsert": "Drag to canvas or click to insert"
+    "dragToInsert": "Drag to canvas or click to insert",
+    "gifLink": "Paste a link to a GIF",
+    "addGif": "Add GIF"
   },
   "emojiPicker": {
     "selectEmoji": "Select emoji",

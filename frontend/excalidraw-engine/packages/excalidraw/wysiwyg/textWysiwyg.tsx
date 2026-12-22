@@ -29,7 +29,8 @@ import {
   computeBoundTextPosition,
   getBoundTextElement,
 } from "@excalidraw/element";
-import { getTextWidth } from "@excalidraw/element";
+import { getRawTextWidth } from "@excalidraw/element";
+import { getLineHeightInPx, hasMarkdown } from "@excalidraw/element";
 import { normalizeText } from "@excalidraw/element";
 import { wrapText } from "@excalidraw/element";
 import {
@@ -48,6 +49,7 @@ import type {
 import { actionSaveToActiveFile } from "../actions";
 
 import { parseDataTransferEvent } from "../clipboard";
+import { toggleTextEditorMarkdown } from "../hooks/useTextEditorFocus";
 import {
   actionDecreaseFontSize,
   actionIncreaseFontSize,
@@ -226,13 +228,43 @@ export const textWysiwyg = ({
           coordY = y;
         }
       }
-      let [viewportX, viewportY] = getViewportCoords(coordX, coordY);
+      let editorX = coordX;
+      if (hasMarkdown(updatedTextElement.originalText)) {
+        // the editor shows the markdown as typed, which takes up a different
+        // space than the formatted text on the canvas
+        const font = getFontString(updatedTextElement);
+        const isWrapped = container || !updatedTextElement.autoResize;
+        const rawText = isWrapped
+          ? wrapText(
+              updatedTextElement.originalText,
+              font,
+              container ? maxWidth : width,
+              false,
+            )
+          : updatedTextElement.originalText;
+        height =
+          rawText.split("\n").length *
+          getLineHeightInPx(
+            updatedTextElement.fontSize,
+            updatedTextElement.lineHeight,
+          );
+        if (container || updatedTextElement.autoResize) {
+          const rawWidth = getRawTextWidth(rawText, font);
+          if (textAlign === "center") {
+            editorX += (width - rawWidth) / 2;
+          } else if (textAlign === "right") {
+            editorX += width - rawWidth;
+          }
+          width = rawWidth;
+        }
+      }
+      let [viewportX, viewportY] = getViewportCoords(editorX, coordY);
       if (appState.viewAngle) {
         // The box turns about its centre, so with a tilted view it is the
         // centre that has to land where the canvas draws it; the corner then
         // follows from the box's on-screen size.
         const [centerX, centerY] = getViewportCoords(
-          coordX + width / 2,
+          editorX + width / 2,
           coordY + height / 2,
         );
         viewportX = centerX - (width * appState.zoom.value) / 2;
@@ -357,8 +389,9 @@ export const textWysiwyg = ({
           `${editable.value}${text}`,
           font,
           getBoundTextMaxWidth(container, boundTextElement),
+          false,
         );
-        const width = getTextWidth(wrappedText, font);
+        const width = getRawTextWidth(wrappedText, font);
         editable.style.width = `${width}px`;
       }
     };
@@ -394,6 +427,16 @@ export const textWysiwyg = ({
       app.actionManager.executeAction(actionDecreaseFontSize);
     } else if (actionIncreaseFontSize.keyTest(event)) {
       app.actionManager.executeAction(actionIncreaseFontSize);
+    } else if (
+      event[KEYS.CTRL_OR_CMD] &&
+      !event.shiftKey &&
+      !event.altKey &&
+      (event.key.toLowerCase() === KEYS.B || event.key.toLowerCase() === KEYS.I)
+    ) {
+      event.preventDefault();
+      toggleTextEditorMarkdown(
+        event.key.toLowerCase() === KEYS.B ? "**" : "*",
+      );
     } else if (event.key === KEYS.ESCAPE) {
       event.preventDefault();
       submittedViaKeyboard = true;

@@ -1,9 +1,11 @@
 import {
+  FONT_FAMILY,
   FRAME_STYLE,
   MAX_DECIMALS_FOR_SVG_EXPORT,
   MIME_TYPES,
   SVG_NS,
   getFontFamilyString,
+  getFontString,
   isRTL,
   isTestEnv,
   getVerticalOffset,
@@ -18,6 +20,11 @@ import {
 import { LinearElementEditor } from "@excalidraw/element";
 import { getBoundTextElement, getContainerElement } from "@excalidraw/element";
 import { getLineHeightInPx } from "@excalidraw/element";
+import {
+  getMarkdownLineScale,
+  getMarkdownRuns,
+  parseMarkdownLine,
+} from "@excalidraw/element";
 import {
   isArrowElement,
   isIframeLikeElement,
@@ -657,11 +664,6 @@ const renderElementToSvg = (
             : element.textAlign === "right"
             ? element.width
             : 0;
-        const verticalOffset = getVerticalOffset(
-          element.fontFamily,
-          element.fontSize,
-          lineHeightPx,
-        );
         const direction = isRTL(element.text) ? "rtl" : "ltr";
         const textAnchor =
           element.textAlign === "center"
@@ -669,13 +671,51 @@ const renderElementToSvg = (
             : element.textAlign === "right" || direction === "rtl"
             ? "end"
             : "start";
+        let top = 0;
         for (let i = 0; i < lines.length; i++) {
           const text = svgRoot.ownerDocument!.createElementNS(SVG_NS, "text");
-          text.textContent = lines[i];
+          const markdown = parseMarkdownLine(lines[i]);
+          if (markdown) {
+            for (const run of getMarkdownRuns(
+              markdown,
+              getFontString(element),
+            )) {
+              const tspan = svgRoot.ownerDocument!.createElementNS(
+                SVG_NS,
+                "tspan",
+              );
+              tspan.textContent = run.text;
+              if (run.bold) {
+                tspan.setAttribute("font-weight", "bold");
+              }
+              if (run.italic) {
+                tspan.setAttribute("font-style", "italic");
+              }
+              if (run.strike) {
+                tspan.setAttribute("text-decoration", "line-through");
+              }
+              if (run.code) {
+                tspan.setAttribute(
+                  "font-family",
+                  getFontFamilyString({ fontFamily: FONT_FAMILY.Cascadia }),
+                );
+              }
+              text.appendChild(tspan);
+            }
+          } else {
+            text.textContent = lines[i];
+          }
+          const scale = getMarkdownLineScale(lines[i]);
+          const verticalOffset = getVerticalOffset(
+            element.fontFamily,
+            element.fontSize * scale,
+            lineHeightPx * scale,
+          );
           text.setAttribute("x", `${horizontalOffset}`);
-          text.setAttribute("y", `${i * lineHeightPx + verticalOffset}`);
+          text.setAttribute("y", `${top + verticalOffset}`);
+          top += lineHeightPx * scale;
           text.setAttribute("font-family", getFontFamilyString(element));
-          text.setAttribute("font-size", `${element.fontSize}px`);
+          text.setAttribute("font-size", `${element.fontSize * scale}px`);
           text.setAttribute("fill", element.strokeColor);
           text.setAttribute("text-anchor", textAnchor);
           text.setAttribute("style", "white-space: pre;");

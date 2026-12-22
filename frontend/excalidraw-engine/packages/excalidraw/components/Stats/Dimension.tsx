@@ -6,7 +6,7 @@ import {
   getUncroppedWidthAndHeight,
 } from "@excalidraw/element";
 import { resizeSingleElement } from "@excalidraw/element";
-import { isImageElement } from "@excalidraw/element";
+import { isGifElement, isImageElement } from "@excalidraw/element";
 import { isFrameLikeElement } from "@excalidraw/element";
 import { getElementsInResizingFrame } from "@excalidraw/element";
 import { replaceAllElementsInFrame } from "@excalidraw/element";
@@ -33,7 +33,7 @@ interface DimensionDragInputProps {
 
 const STEP_SIZE = 10;
 const _shouldKeepAspectRatio = (element: ExcalidrawElement) => {
-  return element.type === "image";
+  return element.type === "image" || isGifElement(element);
 };
 
 const handleDimensionChange: DragInputCallbackType<

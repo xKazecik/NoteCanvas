@@ -13,7 +13,7 @@ import {
 
 import { isElementCompletelyInViewport } from "@excalidraw/element";
 
-import { measureText } from "@excalidraw/element";
+import { hasMarkdown, measureText } from "@excalidraw/element";
 
 import {
   KEYS,
@@ -636,7 +636,21 @@ const getMatchedLines = (
   textElement: ExcalidrawTextElement,
   searchQuery: SearchQuery,
   index: number,
-) => {
+): SearchMatch["matchedLines"] => {
+  // with markdown the characters drawn are not the ones typed, so the whole
+  // text is highlighted instead of a part that would be off
+  if (hasMarkdown(textElement.originalText)) {
+    return [
+      {
+        offsetX: 0,
+        offsetY: 0,
+        width: textElement.width,
+        height: textElement.height,
+        showOnCanvas: true,
+      },
+    ];
+  }
+
   const normalizedText = normalizeWrappedText(
     textElement.text,
     textElement.originalText,

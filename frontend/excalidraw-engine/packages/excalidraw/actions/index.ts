@@ -21,6 +21,11 @@ export {
   actionChangeArrowProperties,
 } from "./actionProperties";
 export {
+  actionChangeTextFormat,
+  actionToggleBold,
+  actionToggleItalic,
+} from "./actionTextFormat";
+export {
   actionTableOperation,
   actionTableInsertRowAbove,
   actionTableInsertRowBelow,

@@ -6,6 +6,9 @@ import { useCallback, useEffect, useState, useRef } from "react";
 import {
   randomId,
   viewportCoordsToSceneCoords,
+  getBrowserURL,
+  getGifLinkURL,
+  loadGifSize,
   newEmbeddableElement,
   newImageElement,
 } from "@excalidraw/excalidraw";
@@ -110,6 +113,7 @@ export const StickersPanel: React.FC<StickersPanelProps> = ({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [insertingId, setInsertingId] = useState<string | null>(null);
+  const [gifLink, setGifLink] = useState("");
 
   // Twemoji state - groups stored for potential future UI (group tabs)
   const [twemojiItems, setTwemojiItems] = useState<TwemojiItem[]>([]);
@@ -304,6 +308,54 @@ export const StickersPanel: React.FC<StickersPanelProps> = ({
     },
     [excalidrawAPI, insertingId],
   );
+
+  // Insert a GIF from the link typed into the panel at the viewport center
+  const insertGifFromLink = async () => {
+    if (!excalidrawAPI || insertingId || !gifLink.trim()) {
+      return;
+    }
+
+    setInsertingId(gifLink);
+    try {
+      const link = getBrowserURL(gifLink);
+      if (!link) {
+        throw new Error("Not a web address");
+      }
+      const { width, height } = await loadGifSize(getGifLinkURL(link) ?? link);
+      const appState = excalidrawAPI.getAppState();
+      excalidrawAPI.updateScene({
+        elements: [
+          ...excalidrawAPI.getSceneElements(),
+          newEmbeddableElement({
+            type: "embeddable",
+            x:
+              -appState.scrollX +
+              appState.width / (2 * appState.zoom.value) -
+              width / 2,
+            y:
+              -appState.scrollY +
+              appState.height / (2 * appState.zoom.value) -
+              height / 2,
+            width,
+            height,
+            link,
+            strokeColor: "transparent",
+            // the link may not look like one to a GIF
+            customData: { gif: true },
+          }),
+        ],
+      });
+      setGifLink("");
+    } catch {
+      excalidrawAPI.setToast({
+        message: t("toast.unableToLoadGif"),
+        duration: 3000,
+        closable: true,
+      });
+    } finally {
+      setInsertingId(null);
+    }
+  };
 
   // Insert static emoji (Twemoji) as SVG image
   const insertStaticEmoji = useCallback(
@@ -744,6 +796,31 @@ export const StickersPanel: React.FC<StickersPanelProps> = ({
           </button>
         ))}
       </div>
+
+      {activeTab === "gifs" && (
+        <form
+          className={styles.gifLink}
+          onSubmit={(e) => {
+            e.preventDefault();
+            insertGifFromLink();
+          }}
+        >
+          <TextField
+            value={gifLink}
+            placeholder={t("stickers.gifLink")}
+            onChange={setGifLink}
+            onKeyDown={(e) => e.stopPropagation()}
+            fullWidth
+          />
+          <button
+            type="submit"
+            className={clsx(styles.tab, styles.tabActive)}
+            disabled={!gifLink.trim() || insertingId !== null}
+          >
+            {t("stickers.addGif")}
+          </button>
+        </form>
+      )}
 
       {/* Render content based on active tab */}
       {isStaticTab ? renderStaticEmojiContent() : renderGiphyContent()}

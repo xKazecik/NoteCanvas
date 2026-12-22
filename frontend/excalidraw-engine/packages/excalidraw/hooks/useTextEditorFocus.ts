@@ -1,4 +1,7 @@
+import { toggleMarkdown } from "@excalidraw/element";
 import { useState, useCallback } from "react";
+
+import type { MarkdownMarker } from "@excalidraw/element";
 
 // Utility type for caret position
 export type CaretPosition = {
@@ -34,6 +37,24 @@ export const restoreCaretPosition = (position: CaretPosition | null): void => {
       }
     }
   }, 0);
+};
+
+/** Format the selection in the open text editor, or remove its formatting. */
+export const toggleTextEditorMarkdown = (marker: MarkdownMarker) => {
+  const textEditor = getTextEditor();
+  if (!textEditor) {
+    return;
+  }
+  const { text, start, end } = toggleMarkdown(
+    textEditor.value,
+    marker,
+    textEditor.selectionStart,
+    textEditor.selectionEnd,
+  );
+  textEditor.value = text;
+  textEditor.focus();
+  textEditor.setSelectionRange(start, end);
+  textEditor.dispatchEvent(new Event("input"));
 };
 
 export const withCaretPositionPreservation = (
