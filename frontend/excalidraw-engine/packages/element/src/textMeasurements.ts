@@ -7,6 +7,12 @@ import {
   normalizeEOL,
 } from "@excalidraw/common";
 
+import {
+  getMarkdownLineScale,
+  getMarkdownRuns,
+  parseMarkdownLine,
+} from "./markdown";
+
 import type { FontString, ExcalidrawTextElement } from "./types";
 
 export const measureText = (
@@ -157,22 +163,40 @@ export const getLineWidth = (text: string, font: FontString) => {
   return textMetricsProvider.getLineWidth(text, font);
 };
 
+/** Width of a line as it is drawn, with its markdown formatted. */
+const getFormattedLineWidth = (line: string, font: FontString) => {
+  const markdown = parseMarkdownLine(line);
+  return markdown
+    ? getMarkdownRuns(markdown, font).reduce(
+        (width, run) => width + getLineWidth(run.text, run.font),
+        0,
+      )
+    : getLineWidth(line, font);
+};
+
 export const getTextWidth = (text: string, font: FontString) => {
   const lines = splitIntoLines(text);
   let width = 0;
   lines.forEach((line) => {
-    width = Math.max(width, getLineWidth(line, font));
+    width = Math.max(width, getFormattedLineWidth(line, font));
   });
 
   return width;
 };
+
+/** Width of the text as it is typed, with markdown left as is. */
+export const getRawTextWidth = (text: string, font: FontString) =>
+  Math.max(...splitIntoLines(text).map((line) => getLineWidth(line, font)));
 
 export const getTextHeight = (
   text: string,
   fontSize: number,
   lineHeight: ExcalidrawTextElement["lineHeight"],
 ) => {
-  const lineCount = splitIntoLines(text).length;
+  const lineCount = splitIntoLines(text).reduce(
+    (count, line) => count + getMarkdownLineScale(line),
+    0,
+  );
   return getLineHeightInPx(fontSize, lineHeight) * lineCount;
 };
 

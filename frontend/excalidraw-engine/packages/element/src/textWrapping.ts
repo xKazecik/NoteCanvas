@@ -1,7 +1,14 @@
 import { isDevEnv, isTestEnv } from "@excalidraw/common";
 
+import {
+  escapeWrappedLine,
+  getMarkdownRuns,
+  parseMarkdownLine,
+  serializeWrappedLine,
+} from "./markdown";
 import { charWidth, getLineWidth } from "./textMeasurements";
 
+import type { MarkdownLine } from "./markdown";
 import type { FontString } from "./types";
 
 let cachedCjkRegex: RegExp | undefined;
@@ -370,11 +377,14 @@ export const parseTokens = (line: string) => {
 
 /**
  * Wraps the original text into the lines based on the given width.
+ *
+ * @param markdown pass `false` for text that is drawn exactly as typed
  */
 export const wrapText = (
   text: string,
   font: FontString,
   maxWidth: number,
+  markdown = true,
 ): string => {
   // if maxWidth is not finite or NaN which can happen in case of bugs in
   // computation, we need to make sure we don't continue as we'll end up
@@ -387,6 +397,14 @@ export const wrapText = (
   const originalLines = text.split("\n");
 
   for (const originalLine of originalLines) {
+    const markdownLine = markdown
+      ? parseMarkdownLine(originalLine.normalize("NFC"))
+      : null;
+    if (markdownLine) {
+      lines.push(...wrapMarkdownLine(originalLine, markdownLine, font, maxWidth));
+      continue;
+    }
+
     const currentLineWidth = getLineWidth(originalLine, font);
 
     if (currentLineWidth <= maxWidth) {
@@ -395,10 +413,85 @@ export const wrapText = (
     }
 
     const wrappedLine = wrapLine(originalLine, font, maxWidth);
-    lines.push(...wrappedLine);
+    lines.push(
+      ...(markdown
+        ? wrappedLine.map((line, index) =>
+            index ? escapeWrappedLine(line) : line,
+          )
+        : wrappedLine),
+    );
   }
 
   return lines.join("\n");
+};
+
+/**
+ * Wraps a line with markdown in it, measuring it the way it is drawn. The
+ * markers do not take up any space.
+ */
+const wrapMarkdownLine = (
+  originalLine: string,
+  line: MarkdownLine,
+  font: FontString,
+  maxWidth: number,
+): string[] => {
+  const { chars } = line;
+
+  const getWidth = (from: number, to: number) =>
+    getMarkdownRuns(
+      line,
+      font,
+      chars.slice(from, to),
+      from === 0 ? line.prefixText : "",
+    ).reduce((width, run) => width + getLineWidth(run.text, run.font), 0);
+
+  if (getWidth(0, chars.length) <= maxWidth) {
+    return [originalLine];
+  }
+
+  const lines: string[] = [];
+  let lineStart = 0;
+
+  const breakLineAt = (position: number) => {
+    let end = position;
+    while (end > lineStart && /\s/.test(chars[end - 1].text)) {
+      end--;
+    }
+    lines.push(
+      serializeWrappedLine(line, chars.slice(lineStart, end), lineStart === 0),
+    );
+    lineStart = position;
+  };
+
+  let position = 0;
+  for (const token of parseTokens(chars.map((char) => char.text).join(""))) {
+    const tokenEnd = position + token.length;
+
+    if (!/\s/.test(token) && getWidth(lineStart, tokenEnd) > maxWidth) {
+      if (position > lineStart) {
+        breakLineAt(position);
+      }
+      // the word alone is too long for a line
+      if (
+        getWidth(lineStart, tokenEnd) > maxWidth &&
+        !getEmojiRegex().test(token)
+      ) {
+        for (const char of Array.from(token)) {
+          if (
+            position > lineStart &&
+            getWidth(lineStart, position + char.length) > maxWidth
+          ) {
+            breakLineAt(position);
+          }
+          position += char.length;
+        }
+      }
+    }
+    position = tokenEnd;
+  }
+  breakLineAt(chars.length);
+
+  return lines;
 };
 
 /**

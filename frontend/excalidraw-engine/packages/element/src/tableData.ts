@@ -18,7 +18,7 @@ import {
 } from "./table";
 
 import { normalizeRange } from "./tableOps";
-import { getLineHeightInPx, measureText } from "./textMeasurements";
+import { getLineHeightInPx, getRawTextWidth } from "./textMeasurements";
 import { wrapText } from "./textWrapping";
 
 import type { TablePatch } from "./tableOps";
@@ -280,7 +280,7 @@ export const tableFromRows = (
     const widest = Math.max(
       0,
       ...grid.map((row) =>
-        row[col] ? measureText(row[col], font, CELL_LINE_HEIGHT).width : 0,
+        row[col] ? getRawTextWidth(row[col], font) : 0,
       ),
     );
     return Math.round(
@@ -297,7 +297,8 @@ export const tableFromRows = (
       1,
       ...row.map((text, col) =>
         text
-          ? wrapText(text, font, colWidths[col] - padding).split("\n").length
+          ? wrapText(text, font, colWidths[col] - padding, false).split("\n")
+              .length
           : 1,
       ),
     );
@@ -349,6 +350,7 @@ export const growRowsToFitText = (
         cell.text,
         font,
         Math.max(0, box.width - padding),
+        false,
       ).split("\n").length;
       needed = Math.max(
         needed,

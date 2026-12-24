@@ -337,7 +337,13 @@ export {
 // from them has to come through here. Importing @excalidraw/common or
 // @excalidraw/element in the app would pull a second, separate copy.
 export { randomId } from "@excalidraw/common";
-export { newEmbeddableElement, newImageElement } from "@excalidraw/element";
+export {
+  getBrowserURL,
+  getGifLinkURL,
+  loadGifSize,
+  newEmbeddableElement,
+  newImageElement,
+} from "@excalidraw/element";
 // notecanvas: the table import dialog lives in the app
 export {
   newTableElement,

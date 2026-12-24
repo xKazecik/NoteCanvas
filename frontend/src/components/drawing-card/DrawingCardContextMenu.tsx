@@ -15,6 +15,8 @@ import {
 } from "lucide-react";
 import type { Collection, DrawingSummary } from "../../types";
 import { CollectionMoveOptions } from "./CollectionMoveOptions";
+import { useMenuInViewport } from "./useMenuInViewport";
+import { useSafeSubmenu } from "./useSafeSubmenu";
 
 interface DrawingCardContextMenuProps {
   drawing: DrawingSummary;
@@ -59,8 +61,12 @@ export const DrawingCardContextMenu: React.FC<DrawingCardContextMenuProps> = ({
   onManageStorage,
   onExport,
   offlineToggle,
-}) =>
-  createPortal(
+}) => {
+  const { submenuRef, onMouseEnter, onMouseLeave } =
+    useSafeSubmenu(onShowMoveSubmenu);
+  const menuRef = useMenuInViewport(position, submenuRef);
+
+  return createPortal(
     <div
       className="fixed inset-0 z-50"
       onClick={onClose}
@@ -70,8 +76,8 @@ export const DrawingCardContextMenu: React.FC<DrawingCardContextMenuProps> = ({
       }}
     >
       <div
+        ref={menuRef}
         className="absolute bg-white dark:bg-neutral-900 rounded-xl border border-neutral-200 dark:border-neutral-800 shadow-lg py-1 min-w-[160px] animate-in fade-in zoom-in-95 duration-100"
-        style={{ top: position.y, left: position.x }}
         onClick={(e) => e.stopPropagation()}
       >
         {!isTrash &&
@@ -88,8 +94,8 @@ export const DrawingCardContextMenu: React.FC<DrawingCardContextMenuProps> = ({
         {!isShared ? (
           <div
             className="relative group/move"
-            onMouseEnter={() => onShowMoveSubmenu(true)}
-            onMouseLeave={() => onShowMoveSubmenu(false)}
+            onMouseEnter={onMouseEnter}
+            onMouseLeave={onMouseLeave}
           >
             <button className="w-full px-3 py-2 text-sm text-left text-slate-600 dark:text-neutral-300 hover:bg-neutral-100 dark:hover:bg-neutral-800 hover:text-neutral-900 dark:hover:text-white flex items-center justify-between">
               <span className="flex items-center gap-2">
@@ -98,7 +104,10 @@ export const DrawingCardContextMenu: React.FC<DrawingCardContextMenuProps> = ({
               <ArrowRight size={12} />
             </button>
             {showMoveSubmenu && (
-              <div className="absolute left-full top-0 ml-1 w-40 bg-white dark:bg-neutral-900 rounded-xl border border-neutral-200 dark:border-neutral-800 shadow-lg py-1 max-h-64 overflow-y-auto">
+              <div
+                ref={submenuRef}
+                className="absolute w-40 bg-white dark:bg-neutral-900 rounded-xl border border-neutral-200 dark:border-neutral-800 shadow-lg py-1 max-h-64 overflow-y-auto"
+              >
                 <CollectionMoveOptions
                   collections={collections}
                   currentCollectionId={drawing.collectionId}
@@ -208,3 +217,4 @@ export const DrawingCardContextMenu: React.FC<DrawingCardContextMenuProps> = ({
     </div>,
     document.body,
   );
+};

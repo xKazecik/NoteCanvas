@@ -75,6 +75,20 @@
   color: var(--color-primary, #6554c0);
 }
 
+// Adding a GIF by its address
+.gifLink {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px 0;
+
+  button:disabled {
+    opacity: 0.5;
+    cursor: default;
+  }
+}
+
 // Section header (Trending / Search query)
 .sectionHeader {
   padding: 8px 16px;

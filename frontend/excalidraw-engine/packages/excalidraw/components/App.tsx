@@ -195,6 +195,10 @@ import {
   getBrowserURL,
   getBrowserZoom,
   isBrowserBarHidden,
+  getGifLinkURL,
+  getGifURL,
+  isGifElement,
+  loadGifSize,
   getBrowserFrameURL,
   maybeParseEmbedSrc,
   getEmbedLink,
@@ -1458,6 +1462,8 @@ class App extends React.Component<AppProps, AppState> {
   ) {
     return (
       el &&
+      // there is nothing to interact with inside of a GIF
+      !isGifElement(el) &&
       !event.altKey &&
       !event.shiftKey &&
       !event.metaKey &&
@@ -1694,9 +1700,18 @@ class App extends React.Component<AppProps, AppState> {
             src = getEmbedLink(toValidURL(el.link || ""));
           }
 
-          const browserURL = isEmbeddableElement(el)
-            ? getBrowserURL(el.link)
-            : null;
+          const gifURL = getGifURL(el);
+          const browserURL =
+            isEmbeddableElement(el) && !gifURL ? getBrowserURL(el.link) : null;
+          const gif = gifURL ? (
+            <img
+              className="excalidraw__gif"
+              src={gifURL}
+              alt="GIF"
+              draggable={false}
+              referrerPolicy="no-referrer"
+            />
+          ) : null;
           const browserFrame =
             browserURL && isEmbeddableElement(el) ? (
               <BrowserFrame
@@ -1789,6 +1804,7 @@ class App extends React.Component<AppProps, AppState> {
                 >
                   {(isEmbeddableElement(el)
                     ? this.props.renderEmbeddable?.(el, this.state) ??
+                      gif ??
                       browserFrame
                     : null) ?? (
                     <iframe
@@ -3800,7 +3816,8 @@ class App extends React.Component<AppProps, AppState> {
       .map((str) => maybeParseEmbedSrc(str))
       .filter(
         (string) =>
-          embeddableURLValidator(string, this.props.validateEmbeddable) &&
+          (embeddableURLValidator(string, this.props.validateEmbeddable) ||
+            getGifLinkURL(string)) &&
           (/^(http|https):\/\/[^\s/$.?#].[^\s]*$/.test(string) ||
             getEmbedLink(string)?.type === "video"),
       );
@@ -8794,7 +8811,26 @@ class App extends React.Component<AppProps, AppState> {
 
     this.scene.insertElement(element);
 
+    const gifURL = getGifURL(element);
+    if (gifURL) {
+      this.fitGifToImage(element.id, gifURL);
+    }
+
     return element;
+  };
+
+  /** Give a GIF the proportions of its image, which are known once it loads. */
+  private fitGifToImage = async (id: ExcalidrawElement["id"], url: string) => {
+    try {
+      const size = await loadGifSize(url);
+      const element = this.scene.getNonDeletedElement(id);
+      if (element) {
+        this.scene.mutateElement(element, size);
+        this.store.scheduleCapture();
+      }
+    } catch {
+      this.setToast({ message: t("toast.unableToLoadGif"), closable: true });
+    }
   };
 
   private newImagePlaceholder = ({
@@ -12312,7 +12348,8 @@ class App extends React.Component<AppProps, AppState> {
       const text = textItem.value;
       if (
         text &&
-        embeddableURLValidator(text, this.props.validateEmbeddable) &&
+        (embeddableURLValidator(text, this.props.validateEmbeddable) ||
+          getGifLinkURL(text)) &&
         (/^(http|https):\/\/[^\s/$.?#].[^\s]*$/.test(text) ||
           getEmbedLink(text)?.type === "video")
       ) {
@@ -12867,7 +12904,9 @@ class App extends React.Component<AppProps, AppState> {
         this.scene,
         shouldRotateWithDiscreteAngle(event),
         shouldResizeFromCenter(event),
-        selectedElements.some((element) => isImageElement(element))
+        selectedElements.some((element) => isGifElement(element))
+          ? true
+          : selectedElements.some((element) => isImageElement(element))
           ? !shouldMaintainAspectRatio(event)
           : shouldMaintainAspectRatio(event),
         resizeX,

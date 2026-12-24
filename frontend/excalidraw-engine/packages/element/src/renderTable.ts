@@ -110,7 +110,7 @@ const paintCellText = (
   context.textAlign = style.textAlign as CanvasTextAlign;
   context.textBaseline = "alphabetic";
 
-  const lines = wrapText(cell.text, font, innerWidth).split("\n");
+  const lines = wrapText(cell.text, font, innerWidth, false).split("\n");
   const lineHeight = getLineHeightInPx(style.fontSize, CELL_LINE_HEIGHT);
   const textHeight = lines.length * lineHeight;
 

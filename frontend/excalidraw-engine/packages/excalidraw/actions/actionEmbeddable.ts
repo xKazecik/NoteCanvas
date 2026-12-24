@@ -10,6 +10,7 @@ import {
   getBrowserURL,
   isBrowserBarHidden,
   isEmbeddableElement,
+  isGifElement,
   isUsingAdaptiveRadius,
   newBrowserData,
   newElementWith,
@@ -114,6 +115,7 @@ const getSingleBrowser = (
   const selected = app.scene.getSelectedElements(appState);
   return selected.length === 1 &&
     isEmbeddableElement(selected[0]) &&
+    !isGifElement(selected[0]) &&
     getBrowserURL(selected[0].link)
     ? selected[0]
     : null;

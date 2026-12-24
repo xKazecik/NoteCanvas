@@ -521,7 +521,7 @@ export const getTextFromElements = (
   const text = elements
     .reduce((acc: string[], element) => {
       if (isTextElement(element)) {
-        acc.push(element.text);
+        acc.push(element.originalText);
       }
       return acc;
     }, [])

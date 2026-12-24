@@ -10,6 +10,7 @@ import {
 import { getContainerElement } from "@excalidraw/element";
 import { charWidth } from "@excalidraw/element";
 import { containsCJK } from "@excalidraw/element";
+import { parseMarkdownLine } from "@excalidraw/element";
 
 import {
   FONT_METADATA,
@@ -50,7 +51,24 @@ const getTextRuns = (
   element: ExcalidrawElement,
 ): { fontFamily: ExcalidrawTextElement["fontFamily"]; text: string }[] => {
   if (isTextElement(element)) {
-    return [{ fontFamily: element.fontFamily, text: element.originalText }];
+    const runs = [
+      { fontFamily: element.fontFamily, text: element.originalText },
+    ];
+    for (const line of element.originalText.split("\n")) {
+      const markdown = parseMarkdownLine(line);
+      if (markdown) {
+        // the bullet that stands in for a list's dash
+        runs.push({ fontFamily: element.fontFamily, text: markdown.prefixText });
+        const code = markdown.chars
+          .filter((char) => char.markers.includes("`"))
+          .map((char) => char.text)
+          .join("");
+        if (code) {
+          runs.push({ fontFamily: FONT_FAMILY.Cascadia, text: code });
+        }
+      }
+    }
+    return runs;
   }
   if (isTableElement(element)) {
     return element.cells.flat().map((cell) => ({

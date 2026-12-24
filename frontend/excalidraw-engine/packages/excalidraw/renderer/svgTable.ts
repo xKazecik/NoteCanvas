@@ -95,6 +95,7 @@ export const renderTableToSvg = (
       cell.text,
       font,
       Math.max(0, box.width - padding * 2),
+      false,
     ).split("\n");
     const lineHeight = style.fontSize * CELL_LINE_HEIGHT;
     const textHeight = lines.length * lineHeight;

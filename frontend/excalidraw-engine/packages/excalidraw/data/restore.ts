@@ -34,7 +34,11 @@ import { LinearElementEditor } from "@excalidraw/element";
 import { bumpVersion } from "@excalidraw/element";
 import { normalizeTable } from "@excalidraw/element";
 import { getContainerElement } from "@excalidraw/element";
-import { detectLineHeight } from "@excalidraw/element";
+import { detectLineHeight, getTextHeight } from "@excalidraw/element";
+import {
+  escapeWrappedBullets,
+  getMarkdownLineScale,
+} from "@excalidraw/element";
 import {
   isArrowBoundToElement,
   isArrowElement,
@@ -322,7 +326,14 @@ export const restoreElement = (
         fontSize = parseFloat(fontPx);
         fontFamily = getFontFamilyByName(_fontFamily);
       }
-      const text = (typeof element.text === "string" && element.text) || "";
+      const originalText =
+        element.originalText ||
+        (typeof element.text === "string" && element.text) ||
+        "";
+      const text = escapeWrappedBullets(
+        (typeof element.text === "string" && element.text) || "",
+        originalText,
+      );
 
       // line-height might not be specified either when creating elements
       // programmatically, or when importing old diagrams.
@@ -344,10 +355,18 @@ export const restoreElement = (
         textAlign: element.textAlign || DEFAULT_TEXT_ALIGN,
         verticalAlign: element.verticalAlign || DEFAULT_VERTICAL_ALIGN,
         containerId: element.containerId ?? null,
-        originalText: element.originalText || text,
+        originalText,
         autoResize: element.autoResize ?? true,
         lineHeight,
       });
+
+      // headings are taller than when they were drawn as plain text
+      if (text.split("\n").some((line) => getMarkdownLineScale(line) !== 1)) {
+        element = {
+          ...element,
+          height: getTextHeight(text, element.fontSize, element.lineHeight),
+        };
+      }
 
       // if empty text, mark as deleted. We keep in array
       // for data integrity purposes (collab etc.)

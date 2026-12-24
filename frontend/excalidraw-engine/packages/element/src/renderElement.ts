@@ -48,13 +48,18 @@ import { getElementAbsoluteCoords, getElementBounds } from "./bounds";
 import { getUncroppedImageElement } from "./cropElement";
 import { LinearElementEditor } from "./linearElementEditor";
 import {
+  getMarkdownLineScale,
+  getVisualMarkdownRuns,
+  parseMarkdownLine,
+} from "./markdown";
+import {
   getBoundTextElement,
   getContainerCoords,
   getContainerElement,
   getBoundTextMaxHeight,
   getBoundTextMaxWidth,
 } from "./textElement";
-import { getLineHeightInPx } from "./textMeasurements";
+import { getLineHeightInPx, getTextWidth } from "./textMeasurements";
 import {
   isTextElement,
   isLinearElement,
@@ -72,6 +77,7 @@ import { getCornerRadius } from "./utils";
 
 import { ShapeCache } from "./shape";
 
+import type { MarkdownLine } from "./markdown";
 import type {
   ExcalidrawElement,
   ExcalidrawTextElement,
@@ -459,6 +465,48 @@ const fillTextKeepingEmojiColors = (
   context.filter = filter;
 };
 
+/** Draw one line of text with its markdown formatted. */
+const fillMarkdownLine = (
+  context: CanvasRenderingContext2D,
+  line: MarkdownLine,
+  width: number,
+  element: ExcalidrawTextElement,
+  fontSize: number,
+  x: number,
+  y: number,
+  keepEmojiColors: boolean,
+) => {
+  let cursor =
+    element.textAlign === "center"
+      ? x - width / 2
+      : element.textAlign === "right"
+      ? x - width
+      : x;
+
+  context.save();
+  context.textAlign = "left";
+  for (const run of getVisualMarkdownRuns(line, getFontString(element))) {
+    context.font = run.font;
+    const runWidth = context.measureText(run.text).width;
+    if (keepEmojiColors && EMOJI.test(run.text)) {
+      fillTextKeepingEmojiColors(context, run.text, cursor, y);
+    } else {
+      context.fillText(run.text, cursor, y);
+    }
+    if (run.strike) {
+      const thickness = fontSize / 14;
+      context.fillRect(
+        cursor,
+        y - fontSize * 0.28 - thickness / 2,
+        runWidth,
+        thickness,
+      );
+    }
+    cursor += runWidth;
+  }
+  context.restore();
+};
+
 const drawElementOnCanvas = (
   element: NonDeletedExcalidrawElement,
   rc: RoughCanvas,
@@ -595,15 +643,31 @@ const drawElementOnCanvas = (
           element.lineHeight,
         );
 
-        const verticalOffset = getVerticalOffset(
-          element.fontFamily,
-          element.fontSize,
-          lineHeightPx,
-        );
-
+        let top = 0;
         for (let index = 0; index < lines.length; index++) {
-          const y = index * lineHeightPx + verticalOffset;
-          if (theme === THEME.DARK && !rtl && EMOJI.test(lines[index])) {
+          const scale = getMarkdownLineScale(lines[index]);
+          const y =
+            top +
+            getVerticalOffset(
+              element.fontFamily,
+              element.fontSize * scale,
+              lineHeightPx * scale,
+            );
+          top += lineHeightPx * scale;
+
+          const markdown = parseMarkdownLine(lines[index]);
+          if (markdown) {
+            fillMarkdownLine(
+              context,
+              markdown,
+              getTextWidth(lines[index], getFontString(element)),
+              element,
+              element.fontSize * scale,
+              horizontalOffset,
+              y,
+              theme === THEME.DARK && !rtl,
+            );
+          } else if (theme === THEME.DARK && !rtl && EMOJI.test(lines[index])) {
             fillTextKeepingEmojiColors(
               context,
               lines[index],

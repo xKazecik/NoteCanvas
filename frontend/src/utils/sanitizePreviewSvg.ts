@@ -20,7 +20,8 @@ const ALLOWED_ATTR = [
   "stroke-width", "stroke-opacity", "stroke-linecap", "stroke-linejoin",
   "stroke-miterlimit", "stroke-dasharray", "stroke-dashoffset", "opacity",
   "transform", "vector-effect", "patternUnits", "patternContentUnits",
-  "font-size", "font-family", "font-weight", "letter-spacing", "text-anchor",
+  "font-size", "font-family", "font-weight", "font-style", "text-decoration",
+  "letter-spacing", "text-anchor",
   "dominant-baseline", "href", "xlink:href",
 ];
 
