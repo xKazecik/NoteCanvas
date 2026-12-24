@@ -3,6 +3,7 @@ import { pointFrom, pointRotateRads } from "@excalidraw/math";
 import { MIME_TYPES } from "@excalidraw/common";
 import { getElementAbsoluteCoords } from "@excalidraw/element";
 import { hitElementBoundingBox } from "@excalidraw/element";
+import { isEmbeddableElement } from "@excalidraw/element";
 
 import type { GlobalPoint, Radians } from "@excalidraw/math";
 
@@ -25,6 +26,15 @@ export const ELEMENT_LINK_IMG = document.createElement("img");
 ELEMENT_LINK_IMG.src = `data:${MIME_TYPES.svg}, ${encodeURIComponent(
   `<svg  xmlns="http://www.w3.org/2000/svg"  width="16"  height="16"  viewBox="0 0 24 24"  fill="none"  stroke="#1971c2"  stroke-width="2"  stroke-linecap="round"  stroke-linejoin="round"  class="icon icon-tabler icons-tabler-outline icon-tabler-arrow-big-right-line"><path stroke="none" d="M0 0h24v24H0z" fill="none"/><path d="M12 9v-3.586a1 1 0 0 1 1.707 -.707l6.586 6.586a1 1 0 0 1 0 1.414l-6.586 6.586a1 1 0 0 1 -1.707 -.707v-3.586h-6v-6h6z" /><path d="M3 9v6" /></svg>`,
 )}`;
+
+/**
+ * Whether the element gets an icon that opens its link. Embedded pages and
+ * GIFs do not, as their link is what they show.
+ */
+export const hasLinkIcon = (
+  element: NonDeletedExcalidrawElement,
+): element is NonDeletedExcalidrawElement & { link: string } =>
+  !!element.link && !isEmbeddableElement(element);
 
 export const getLinkHandleFromCoords = (
   [x1, y1, x2, y2]: Bounds,
@@ -64,6 +74,9 @@ export const isPointHittingLinkIcon = (
   appState: AppState,
   [x, y]: GlobalPoint,
 ) => {
+  if (!hasLinkIcon(element)) {
+    return false;
+  }
   const threshold = 4 / appState.zoom.value;
   const [x1, y1, x2, y2] = getElementAbsoluteCoords(element, elementsMap);
   const [linkX, linkY, linkWidth, linkHeight] = getLinkHandleFromCoords(
