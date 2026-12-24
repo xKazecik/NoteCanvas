@@ -503,6 +503,7 @@ import { Toast } from "./Toast";
 
 import { findShapeByKey } from "./shapes";
 
+import { TextFormatBar } from "./TextFormatBar";
 import UnlockPopup from "./UnlockPopup";
 
 import type { ExcalidrawLibraryIds } from "../data/types";
@@ -2244,6 +2245,7 @@ class App extends React.Component<AppProps, AppState> {
                               }
                             />
                           )}
+                        <TextFormatBar app={this} />
                         {this.props.aiEnabled !== false &&
                           selectedElements.length === 1 &&
                           isMagicFrameElement(firstSelectedElement) && (

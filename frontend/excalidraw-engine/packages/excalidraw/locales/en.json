@@ -217,6 +217,10 @@
     "bold": "Bold",
     "italic": "Italic",
     "strikethrough": "Strikethrough",
+    "heading": "Heading",
+    "subheading": "Subheading",
+    "inlineCode": "Code",
+    "bulletList": "Bullet list",
     "textFormat": "Text format"
   },
   "elementLink": {

@@ -11,11 +11,19 @@ import {
   updateBoundElements,
 } from "@excalidraw/element";
 
-import type { MarkdownMarker } from "@excalidraw/element";
+import type { MarkdownFormat } from "@excalidraw/element";
 import type { ExcalidrawElement } from "@excalidraw/element/types";
 
 import { ToolButton } from "../components/ToolButton";
-import { BoldIcon, ItalicIcon, StrikethroughIcon } from "../components/icons";
+import {
+  BoldIcon,
+  BulletListIcon,
+  FontFamilyCodeIcon,
+  Heading1Icon,
+  Heading2Icon,
+  ItalicIcon,
+  StrikethroughIcon,
+} from "../components/icons";
 import { toggleTextEditorMarkdown } from "../hooks/useTextEditorFocus";
 import { t } from "../i18n";
 import { getTargetElements } from "../scene";
@@ -40,17 +48,17 @@ const toggleTextFormat = (
   elements: readonly ExcalidrawElement[],
   appState: AppState,
   app: AppClassProperties,
-  marker: MarkdownMarker,
+  format: MarkdownFormat,
 ) => {
   if (appState.editingTextElement) {
     // the editor reports the changed text itself, as if it was typed
-    toggleTextEditorMarkdown(marker);
+    toggleTextEditorMarkdown(format);
     return false;
   }
 
   const texts = getTargetTexts(appState, app);
   const remove = texts.every((text) =>
-    isMarkdownFormatted(text.originalText, marker),
+    isMarkdownFormatted(text.originalText, format),
   );
 
   const nextElements = changeProperty(
@@ -59,11 +67,11 @@ const toggleTextFormat = (
     (element) => {
       if (
         !isTextElement(element) ||
-        isMarkdownFormatted(element.originalText, marker) !== remove
+        isMarkdownFormatted(element.originalText, format) !== remove
       ) {
         return element;
       }
-      const { text } = toggleMarkdown(element.originalText, marker);
+      const { text } = toggleMarkdown(element.originalText, format);
       const nextElement = newElementWith(element, { text, originalText: text });
       redrawTextBoundingBox(
         nextElement,
@@ -84,55 +92,82 @@ const toggleTextFormat = (
   };
 };
 
-const TEXT_FORMATS = [
+export const TEXT_FORMATS = [
   {
-    marker: "**",
+    format: "# ",
+    label: "labels.heading",
+    icon: Heading1Icon,
+    shortcut: null,
+  },
+  {
+    format: "## ",
+    label: "labels.subheading",
+    icon: Heading2Icon,
+    shortcut: null,
+  },
+  {
+    format: "**",
     label: "labels.bold",
     icon: BoldIcon,
     shortcut: "CtrlOrCmd+B",
   },
   {
-    marker: "*",
+    format: "*",
     label: "labels.italic",
     icon: ItalicIcon,
     shortcut: "CtrlOrCmd+I",
   },
   {
-    marker: "~~",
+    format: "~~",
     label: "labels.strikethrough",
     icon: StrikethroughIcon,
     shortcut: null,
   },
+  {
+    format: "`",
+    label: "labels.inlineCode",
+    icon: FontFamilyCodeIcon,
+    shortcut: null,
+  },
+  {
+    format: "- ",
+    label: "labels.bulletList",
+    icon: BulletListIcon,
+    shortcut: null,
+  },
 ] as const;
 
-export const actionChangeTextFormat = register<MarkdownMarker>({
+export const getTextFormatTitle = (
+  label: typeof TEXT_FORMATS[number]["label"],
+  shortcut: string | null,
+) => (shortcut ? `${t(label)} — ${getShortcutKey(shortcut)}` : t(label));
+
+export const actionChangeTextFormat = register<MarkdownFormat>({
   name: "changeTextFormat",
   label: "labels.textFormat",
   trackEvent: false,
-  perform: (elements, appState, marker, app) =>
-    marker ? toggleTextFormat(elements, appState, app, marker) : false,
+  perform: (elements, appState, format, app) =>
+    format ? toggleTextFormat(elements, appState, app, format) : false,
   PanelComponent: ({ appState, updateData, app }) => {
     const texts = getTargetTexts(appState, app);
     return (
       <fieldset>
         <legend>{t("labels.textFormat")}</legend>
         <div className="buttonList">
-          {TEXT_FORMATS.map(({ marker, label, icon, shortcut }) => (
+          {TEXT_FORMATS.map(({ format, label, icon, shortcut }) => (
             <ToolButton
-              key={marker}
+              key={format}
               type="button"
               icon={icon}
-              title={
-                shortcut ? `${t(label)} — ${getShortcutKey(shortcut)}` : t(label)
-              }
+              title={getTextFormatTitle(label, shortcut)}
               aria-label={t(label)}
               selected={
                 texts.length > 0 &&
                 texts.every((text) =>
-                  isMarkdownFormatted(text.originalText, marker),
+                  isMarkdownFormatted(text.originalText, format),
                 )
               }
-              onClick={() => updateData(marker)}
+              onClick={() => updateData(format)}
             />
           ))}
         </div>

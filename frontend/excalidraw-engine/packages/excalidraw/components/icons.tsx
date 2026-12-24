@@ -490,6 +490,44 @@ export const StrikethroughIcon = createIcon(
   tablerIconProps,
 );
 
+// tabler-icons: h-1
+export const Heading1Icon = createIcon(
+  <g strokeWidth="1.5">
+    <path stroke="none" d="M0 0h24v24H0z" fill="none" />
+    <path d="M19 18v-8l-2 2" />
+    <path d="M4 6v12" />
+    <path d="M12 6v12" />
+    <path d="M4 12h8" />
+  </g>,
+  tablerIconProps,
+);
+
+// tabler-icons: h-2
+export const Heading2Icon = createIcon(
+  <g strokeWidth="1.5">
+    <path stroke="none" d="M0 0h24v24H0z" fill="none" />
+    <path d="M17 12a2 2 0 1 1 4 0c0 .591 -.417 1.318 -.816 1.858l-3.184 4.143l4 0" />
+    <path d="M4 6v12" />
+    <path d="M12 6v12" />
+    <path d="M4 12h8" />
+  </g>,
+  tablerIconProps,
+);
+
+// tabler-icons: list
+export const BulletListIcon = createIcon(
+  <g strokeWidth="1.5">
+    <path stroke="none" d="M0 0h24v24H0z" fill="none" />
+    <path d="M9 6l11 0" />
+    <path d="M9 12l11 0" />
+    <path d="M9 18l11 0" />
+    <path d="M5 6l0 .01" />
+    <path d="M5 12l0 .01" />
+    <path d="M5 18l0 .01" />
+  </g>,
+  tablerIconProps,
+);
+
 export const TableAddRowIcon = createIcon(
   <g strokeWidth="1.5">
     <path stroke="none" d="M0 0h24v24H0z" fill="none" />
