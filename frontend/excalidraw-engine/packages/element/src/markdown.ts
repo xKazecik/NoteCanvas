@@ -16,6 +16,11 @@ import type { FontString } from "./types";
  */
 export type MarkdownMarker = "**" | "*" | "_" | "~~" | "`";
 
+/** What a whole line starts with: a heading or a list. */
+export type MarkdownBlock = "# " | "## " | "- ";
+
+export type MarkdownFormat = MarkdownMarker | MarkdownBlock;
+
 type MarkdownChar = {
   text: string;
   /** what the character is written as, `\*` for an escaped `*` */
@@ -398,25 +403,189 @@ const isFormatted = (char: MarkdownChar, marker: MarkdownMarker) =>
 
 const isVisible = (char: MarkdownChar) => /\S/.test(char.text);
 
-/** Whether all of the text is formatted with the marker. */
-export const isMarkdownFormatted = (text: string, marker: MarkdownMarker) => {
+const isBlock = (format: MarkdownFormat): format is MarkdownBlock =>
+  format.endsWith(" ");
+
+/** Heading, list dash or escape a line starts with, also when it is empty. */
+const RE_BLOCK_PREFIX = /^(\s*)(?:(#{1,6}|[-*]) +|\\(?=(?:#{1,6}|[-*]) ))/;
+
+const isBlockFormatted = (line: string, block: MarkdownBlock) => {
+  const [, indent, prefix] = line.match(RE_BLOCK_PREFIX) ?? [];
+  return block === "- "
+    ? prefix === "-" || prefix === "*"
+    : !indent && `${prefix} ` === block;
+};
+
+/** The lines a heading or list button applies to. */
+const getBlockLines = (text: string, start: number, end: number) => {
+  let lineStart = 0;
+  const lines = text.split("\n").map((raw) => {
+    const from = lineStart;
+    lineStart += raw.length + 1;
+    return { raw, from, isSelected: start <= from + raw.length && end >= from };
+  });
+  // empty lines between paragraphs are left alone
+  if (lines.some(({ raw, isSelected }) => isSelected && raw.trim())) {
+    lines.forEach((line) => {
+      line.isSelected = line.isSelected && !!line.raw.trim();
+    });
+  }
+  return lines;
+};
+
+const toggleBlock = (
+  text: string,
+  block: MarkdownBlock,
+  start: number,
+  end: number,
+) => {
+  const lines = getBlockLines(text, start, end);
+  const remove = lines
+    .filter((line) => line.isSelected)
+    .every((line) => isBlockFormatted(line.raw, block));
+
+  let nextStart = start;
+  let nextEnd = end;
+  const nextLines = lines.map(({ raw, from, isSelected }) => {
+    if (!isSelected) {
+      return raw;
+    }
+    const [prefix, indent] = raw.match(RE_BLOCK_PREFIX) ?? ["", ""];
+    const content = raw.slice(prefix.length);
+    const nextPrefix =
+      (block === "- " ? indent : "") +
+      // what is left must not turn into a list or a heading itself
+      (remove ? (RE_BLOCK_PREFIX.test(content) ? "\\" : "") : block);
+    const move = (position: number, next: number) =>
+      position < from
+        ? next
+        : next +
+          nextPrefix.length -
+          Math.min(prefix.length, position - from);
+    nextStart = move(start, nextStart);
+    nextEnd = move(end, nextEnd);
+    return nextPrefix + content;
+  });
+  return { text: nextLines.join("\n"), start: nextStart, end: nextEnd };
+};
+
+/** The formatted part of a line that the caret is in, or null. */
+const getFormattedRun = (
+  text: string,
+  marker: MarkdownMarker,
+  caret: number,
+) => {
+  const lineStart = text.slice(0, caret).lastIndexOf("\n") + 1;
+  const { chars } = parseLine(text.slice(lineStart).split("\n")[0]);
+  const next = chars.findIndex((char) => lineStart + char.index >= caret);
+
+  let from = next === -1 ? chars.length : next;
+  let to = from;
+  while (from > 0 && isFormatted(chars[from - 1], marker)) {
+    from--;
+  }
+  while (to < chars.length && isFormatted(chars[to], marker)) {
+    to++;
+  }
+  if (from === to) {
+    return null;
+  }
+  const last = chars[to - 1];
+  const start = lineStart + chars[from].index;
+  const end = lineStart + last.index + last.raw.length;
+  // next to the text the caret still has to be inside of the markers
+  const isInside =
+    (caret > start || /[*_~`]/.test(text[caret - 1] ?? "")) &&
+    (caret < end || /[*_~`]/.test(text[caret] ?? ""));
+  return isInside ? { start, end } : null;
+};
+
+const getWord = (text: string, caret: number) => {
+  if (caret === 0 || !isWordAt(text, caret - 1, caret)) {
+    return null;
+  }
+  let start = caret;
+  let end = caret;
+  while (start > 0 && isWordAt(text, start - 1)) {
+    start--;
+  }
+  while (isWordAt(text, end)) {
+    end++;
+  }
+  return { start, end };
+};
+
+/**
+ * Whether all of the text, or of the selected part of it, has the format.
+ * For a caret it is whether text typed there would have it.
+ */
+export const isMarkdownFormatted = (
+  text: string,
+  format: MarkdownFormat,
+  start?: number,
+  end = start,
+) => {
+  if (isBlock(format)) {
+    return getBlockLines(text, start ?? 0, end ?? text.length)
+      .filter((line) => line.isSelected)
+      .every((line) => isBlockFormatted(line.raw, format));
+  }
+  if (start !== undefined && start === end) {
+    return getFormattedRun(text, format, start) !== null;
+  }
+  let lineStart = 0;
   const chars = text
     .split("\n")
-    .flatMap((line) => parseLine(line).chars)
+    .flatMap((line) => {
+      const from = (start ?? 0) - lineStart;
+      const to = (end ?? text.length) - lineStart;
+      lineStart += line.length + 1;
+      return parseLine(line).chars.filter(
+        (char) => char.index >= from && char.index < to,
+      );
+    })
     .filter(isVisible);
-  return chars.length > 0 && chars.every((char) => isFormatted(char, marker));
+  return chars.length > 0 && chars.every((char) => isFormatted(char, format));
 };
 
 /**
  * Adds formatting to the selected part of a text, or removes it when all of
  * the selection already has it. Returns the text and where the selection is
  * in it.
+ *
+ * With only a caret, it applies to the formatted part or the word the caret is
+ * in. Right before the closing marker, the caret moves out of the formatting.
  */
 export const toggleMarkdown = (
   text: string,
-  marker: MarkdownMarker,
+  format: MarkdownFormat,
   start = 0,
   end = text.length,
+): { text: string; start: number; end: number } => {
+  if (isBlock(format)) {
+    return toggleBlock(text, format, start, end);
+  }
+  if (start === end) {
+    const run = getFormattedRun(text, format, start);
+    if (run?.end === start && text.startsWith(format, start)) {
+      const caret = start + format.length;
+      return { text, start: caret, end: caret };
+    }
+    const range = run ?? getWord(text, start);
+    if (range) {
+      const next = toggleMarker(text, format, range.start, range.end);
+      const caret = Math.min(next.start + start - range.start, next.end);
+      return { text: next.text, start: caret, end: caret };
+    }
+  }
+  return toggleMarker(text, format, start, end);
+};
+
+const toggleMarker = (
+  text: string,
+  marker: MarkdownMarker,
+  start: number,
+  end: number,
 ): { text: string; start: number; end: number } => {
   let lineStart = 0;
   const lines = text.split("\n").map((raw) => {

@@ -11,6 +11,7 @@ import {
   toggleMarkdown,
   wrapText,
 } from "@excalidraw/element";
+import type { MarkdownFormat } from "@excalidraw/element";
 import type { FontString } from "@excalidraw/element/types";
 
 const FONT = "20px Test" as FontString;
@@ -235,7 +236,106 @@ describe("toggleMarkdown", () => {
   });
 });
 
+describe("toggleMarkdown with only a caret", () => {
+  /** `|` marks the caret. */
+  const toggle = (input: string, format: MarkdownFormat) => {
+    const caret = input.indexOf("|");
+    const { text, start, end } = toggleMarkdown(
+      input.replace("|", ""),
+      format,
+      caret,
+      caret,
+    );
+    expect(end).toBe(start);
+    return `${text.slice(0, start)}|${text.slice(start)}`;
+  };
+
+  it("formats the word the caret is in", () => {
+    expect(toggle("a wo|rd b", "**")).toBe("a **wo|rd** b");
+    expect(toggle("x\nwo|rd", "`")).toBe("x\n`wo|rd`");
+  });
+
+  it("removes the formatting the caret is in", () => {
+    expect(toggle("a **one tw|o** b", "**")).toBe("a one tw|o b");
+    expect(toggle("**|one**", "**")).toBe("|one");
+    expect(toggle("_o|ne_", "*")).toBe("o|ne");
+  });
+
+  it("moves out of the formatting at its end", () => {
+    expect(toggle("**one|**", "**")).toBe("**one**|");
+    expect(toggle("***one|***", "*")).toBe("***one*|**");
+  });
+
+  it("opens an empty pair outside of words", () => {
+    expect(toggle("one|", "**")).toBe("one**|**");
+    expect(toggle("|", "**")).toBe("**|**");
+  });
+});
+
+describe("headings and lists", () => {
+  const toggle = (input: string, format: MarkdownFormat) => {
+    const start = input.indexOf("[");
+    const end = input.indexOf("]") - 1;
+    const next = toggleMarkdown(
+      input.replace(/[[\]]/g, ""),
+      format,
+      start,
+      end,
+    );
+    return `${next.text.slice(0, next.start)}[${next.text.slice(
+      next.start,
+      next.end,
+    )}]${next.text.slice(next.end)}`;
+  };
+
+  it("adds and removes them for the line of the caret", () => {
+    expect(toggle("a\nb[]c\nd", "# ")).toBe("a\n# b[]c\nd");
+    expect(toggle("a\n# b[]c\nd", "# ")).toBe("a\nb[]c\nd");
+    expect(toggle("[]", "- ")).toBe("- []");
+    expect(toggle("- []", "- ")).toBe("[]");
+    expect(toggle("#[] a", "# ")).toBe("[]a");
+  });
+
+  it("replaces one with another", () => {
+    expect(toggle("- a[]", "# ")).toBe("# a[]");
+    expect(toggle("# a[]", "## ")).toBe("## a[]");
+    expect(toggle("### a[]", "- ")).toBe("- a[]");
+  });
+
+  it("keeps a dash that is not a list", () => {
+    expect(toggle("\\- a[]", "- ")).toBe("- - a[]");
+    expect(toggle("- - a[]", "- ")).toBe("\\- a[]");
+  });
+
+  it("applies to all selected lines but empty ones", () => {
+    expect(toggle("a\nb[b\n\n- c]c\nd", "- ")).toBe("a\n- b[b\n\n- c]c\nd");
+    expect(toggleMarkdown("- a\n\n  * b", "- ").text).toBe("a\n\n  b");
+  });
+
+  it("does not mistake formatting for a list", () => {
+    expect(toggle("**a**[]", "- ")).toBe("- **a**[]");
+  });
+});
+
 describe("isMarkdownFormatted", () => {
+  it("knows the formatting of the selection and at the caret", () => {
+    const text = "a **bc** d\n# e";
+    expect(isMarkdownFormatted(text, "**", 4, 6)).toBe(true);
+    expect(isMarkdownFormatted(text, "**", 0, 6)).toBe(false);
+    for (const [caret, expected] of [
+      [2, false],
+      [4, true],
+      [5, true],
+      [6, true],
+      [8, false],
+    ] as const) {
+      expect(isMarkdownFormatted(text, "**", caret), `${caret}`).toBe(expected);
+    }
+    expect(isMarkdownFormatted(text, "# ", 14)).toBe(true);
+    expect(isMarkdownFormatted(text, "# ", 3)).toBe(false);
+    expect(isMarkdownFormatted(text, "# ")).toBe(false);
+  });
+
   it("is only true when all of the text is formatted", () => {
     expect(isMarkdownFormatted("**a**\n- **b c**", "**")).toBe(true);
     expect(isMarkdownFormatted("**a** b", "**")).toBe(false);
